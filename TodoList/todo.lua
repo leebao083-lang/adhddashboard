@@ -1,14 +1,17 @@
 -- Winter Arc Todo List
 -- Parses the existing TODO1..TODO20 variables exported by dashboard.inc.
 -- Each value has the form: "☑ 07:00 | Task title" or "☐ 07:00 | Task title".
+-- Unicode status glyphs are parsed only as data and are never rendered as text.
 
 local MAX_TODO = 20
 local lastOptions = {}
 
-local COLOR_TASK = "226,226,226,255"
-local COLOR_TIME = "118,118,118,255"
-local COLOR_STATUS = "118,118,118,255"
+local COLOR_TASK = "224,224,224,255"
 local COLOR_DONE = "88,88,88,255"
+local COLOR_TIME = "118,118,118,255"
+local COLOR_BOX_BORDER = "112,112,112,255"
+local COLOR_BOX_EMPTY = "0,0,0,0"
+local COLOR_BOX_FILL = "112,112,112,255"
 
 local function setOption(meter, option, value)
     local key = meter .. ":" .. option
@@ -44,13 +47,13 @@ function Update()
 
     for i = 1, MAX_TODO do
         local raw = trim(SKIN:GetVariable("TODO" .. i) or "")
-        local timeValue, title, marker
+        local marker, timeValue, title
 
         if i <= total and raw ~= "" then
             marker, timeValue, title = raw:match("^(%S+)%s+(%d%d:%d%d)%s*|%s*(.*)$")
         end
 
-        local visible = (i <= total and timeValue ~= nil and title ~= nil)
+        local visible = (i <= total and timeValue ~= nil and title ~= nil and title ~= "")
         local timeMeter = "TodoTime" .. i
         local titleMeter = "TodoTitle" .. i
         local statusMeter = "TodoStatus" .. i
@@ -58,17 +61,27 @@ function Update()
         if visible then
             visibleCount = visibleCount + 1
             local done = marker == "☑"
-            local rowColor = done and COLOR_DONE or COLOR_TASK
+            local taskColor = done and COLOR_DONE or COLOR_TASK
             local timeColor = done and COLOR_DONE or COLOR_TIME
-            local statusColor = done and COLOR_DONE or COLOR_STATUS
-            local statusText = done and "☑" or "☐"
 
             setOption(timeMeter, "Text", timeValue)
             setOption(timeMeter, "FontColor", timeColor)
+
             setOption(titleMeter, "Text", title)
-            setOption(titleMeter, "FontColor", rowColor)
-            setOption(statusMeter, "Text", statusText)
-            setOption(statusMeter, "FontColor", statusColor)
+            setOption(titleMeter, "FontColor", taskColor)
+
+            if done then
+                setOption(titleMeter, "InlineSetting", "Strikethrough")
+                setOption(statusMeter, "Shape",
+                    "Rectangle 0,0,10,10,2 | Fill Color " .. COLOR_BOX_FILL ..
+                    " | StrokeWidth 1 | Stroke Color " .. COLOR_BOX_BORDER)
+            else
+                -- Empty InlineSetting removes the previous strikethrough.
+                setOption(titleMeter, "InlineSetting", "")
+                setOption(statusMeter, "Shape",
+                    "Rectangle 0,0,10,10,2 | Fill Color " .. COLOR_BOX_EMPTY ..
+                    " | StrokeWidth 1 | Stroke Color " .. COLOR_BOX_BORDER)
+            end
 
             setVisible(timeMeter, true)
             setVisible(titleMeter, true)
@@ -82,6 +95,7 @@ function Update()
 
     setVisible("EmptyState", visibleCount == 0)
     SKIN:Bang("!UpdateMeter", "EmptyState")
+    SKIN:Bang("!UpdateMeter", "Background")
     SKIN:Bang("!Redraw")
     return 0
 end
