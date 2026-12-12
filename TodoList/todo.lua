@@ -1,17 +1,10 @@
 -- Winter Arc Todo List
--- Parses the existing TODO1..TODO20 variables exported by dashboard.inc.
--- Each value has the form: "☑ 07:00 | Task title" or "☐ 07:00 | Task title".
--- Unicode status glyphs are parsed only as data and are never rendered as text.
+-- Reads the backend-exported TODO1..TODO20 values.
+-- Expected example: "☑ 07:00 | Task title" or "☐ 07:00 | Task title".
+-- Text and status are handled separately; no checkbox glyph is rendered.
 
 local MAX_TODO = 20
 local lastOptions = {}
-
-local COLOR_TASK = "224,224,224,255"
-local COLOR_DONE = "88,88,88,255"
-local COLOR_TIME = "118,118,118,255"
-local COLOR_BOX_BORDER = "112,112,112,255"
-local COLOR_BOX_EMPTY = "0,0,0,0"
-local COLOR_BOX_FILL = "112,112,112,255"
 
 local function setOption(meter, option, value)
     local key = meter .. ":" .. option
@@ -37,6 +30,20 @@ local function trim(value)
     return (value:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+local function isDone(raw)
+    -- Detect the backend's checked box and common equivalent checked markers.
+    -- Plain-string search avoids Lua-pattern handling of multi-byte UTF-8 glyphs.
+    if raw:find("☑", 1, true) then return true end
+    if raw:find("✓", 1, true) then return true end
+    if raw:find("✔", 1, true) then return true end
+    if raw:match("^%s*%[[xX]%]") then return true end
+
+    local upper = raw:upper()
+    if upper:match("^%s*DONE[%s|]") then return true end
+
+    return false
+end
+
 function Initialize()
     return 0
 end
@@ -47,49 +54,35 @@ function Update()
 
     for i = 1, MAX_TODO do
         local raw = trim(SKIN:GetVariable("TODO" .. i) or "")
-        local marker, timeValue, title
-
-        if i <= total and raw ~= "" then
-            marker, timeValue, title = raw:match("^(%S+)%s+(%d%d:%d%d)%s*|%s*(.*)$")
-        end
-
+        local timeValue = raw:match("(%d%d:%d%d)")
+        local title = raw:match("%d%d:%d%d%s*|%s*(.*)$")
         local visible = (i <= total and timeValue ~= nil and title ~= nil and title ~= "")
+
         local timeMeter = "TodoTime" .. i
-        local titleMeter = "TodoTitle" .. i
-        local statusMeter = "TodoStatus" .. i
+        local pendingTitleMeter = "TodoTitlePending" .. i
+        local doneTitleMeter = "TodoTitleDone" .. i
+        local pendingStatusMeter = "TodoStatusPending" .. i
+        local doneStatusMeter = "TodoStatusDone" .. i
 
         if visible then
             visibleCount = visibleCount + 1
-            local done = marker == "☑"
-            local taskColor = done and COLOR_DONE or COLOR_TASK
-            local timeColor = done and COLOR_DONE or COLOR_TIME
+            local done = isDone(raw)
 
             setOption(timeMeter, "Text", timeValue)
-            setOption(timeMeter, "FontColor", timeColor)
-
-            setOption(titleMeter, "Text", title)
-            setOption(titleMeter, "FontColor", taskColor)
-
-            if done then
-                setOption(titleMeter, "InlineSetting", "Strikethrough")
-                setOption(statusMeter, "Shape",
-                    "Rectangle 0,0,10,10,2 | Fill Color " .. COLOR_BOX_FILL ..
-                    " | StrokeWidth 1 | Stroke Color " .. COLOR_BOX_BORDER)
-            else
-                -- Empty InlineSetting removes the previous strikethrough.
-                setOption(titleMeter, "InlineSetting", "")
-                setOption(statusMeter, "Shape",
-                    "Rectangle 0,0,10,10,2 | Fill Color " .. COLOR_BOX_EMPTY ..
-                    " | StrokeWidth 1 | Stroke Color " .. COLOR_BOX_BORDER)
-            end
+            setOption(pendingTitleMeter, "Text", title)
+            setOption(doneTitleMeter, "Text", title)
 
             setVisible(timeMeter, true)
-            setVisible(titleMeter, true)
-            setVisible(statusMeter, true)
+            setVisible(pendingTitleMeter, not done)
+            setVisible(doneTitleMeter, done)
+            setVisible(pendingStatusMeter, not done)
+            setVisible(doneStatusMeter, done)
         else
             setVisible(timeMeter, false)
-            setVisible(titleMeter, false)
-            setVisible(statusMeter, false)
+            setVisible(pendingTitleMeter, false)
+            setVisible(doneTitleMeter, false)
+            setVisible(pendingStatusMeter, false)
+            setVisible(doneStatusMeter, false)
         end
     end
 
